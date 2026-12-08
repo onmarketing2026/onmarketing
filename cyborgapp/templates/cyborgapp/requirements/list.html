@@ -496,6 +496,7 @@
         // Preserve fc_id for staff monitoring navigation
         const staffFcId = new URLSearchParams(window.location.search).get('fc_id') || '';
         const staffFcSuffix = staffFcId ? `?fc_id=${staffFcId}` : '';
+        let fcTargetAchieved = true;
 
         // Initialize DataTable with ServerSide processing
         $('#requirementsTable').DataTable({
@@ -504,7 +505,11 @@
             serverSide: true,
             ajax: {
                 url: window.location.pathname + window.location.search,
-                type: 'GET'
+                type: 'GET',
+                dataSrc: function(json) {
+                    fcTargetAchieved = (json.fc_target_achieved !== false);
+                    return json.data;
+                }
             },
             order: [[3, 'desc']], // Sort by date by default
             columns: [
@@ -702,7 +707,7 @@
 
                         if (userUsertype === 'marketing') {
                             if (row.status === 'approved') {
-                                const leadItemsRaw = row.items.map(i => `${i.subcategory_id}:${i.subcategory_name}:${i.count}:${i.total_amount}:${i.left_count}:${i.gst}`).join('|');
+                                const leadItemsRaw = row.items.map(i => `${i.subcategory_id}:${i.subcategory_name}:${i.count}:${i.total_amount}:${i.left_count}:${i.gst}:${i.is_mandatory_target ? '1' : '0'}`).join('|');
                                 html += `
                                     <button type="button" class="btn-action btn-lead add-lead-btn" 
                                             data-id="${row.id}" 
@@ -1218,6 +1223,19 @@
             const catType = this.getAttribute('data-cat-type');
             currentLeadCatType = catType;
             const itemsRaw = this.getAttribute('data-items');
+
+            if (!fcTargetAchieved && itemsRaw) {
+                const parsedItems = itemsRaw.split('|').map(s => s.split(':'));
+                const hasAnyMandatory = parsedItems.some(p => p[6] === '1');
+                if (!hasAnyMandatory) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Target Not Achieved',
+                        text: 'You cannot add lead on this as you have not achieved target.'
+                    });
+                    return;
+                }
+            }
             
             leadForm.action = `/requirements/${reqId}/lead/create/`;
             leadReqTitleDisplay.textContent = reqTitle;
@@ -1232,18 +1250,31 @@
                     const itemPrice = parts[3];
                     const leftCount = parts[4];
                     const subGst = parseFloat(parts[5] || '0');
+                    const isMandatory = parts[6] === '1';
+                    const targetBlocked = (!fcTargetAchieved && !isMandatory);
                     
                     const div = document.createElement('div');
                     div.style.marginBottom = '10px';
                     div.style.display = 'flex';
                     div.style.alignItems = 'center';
                     div.style.gap = '10px';
+                    if (targetBlocked) {
+                        div.style.opacity = '0.6';
+                        div.style.cursor = 'not-allowed';
+                        div.onclick = function() {
+                            Swal.fire({
+                                icon: 'warning',
+                                title: 'Target Not Achieved',
+                                text: 'You cannot add lead on this as you have not achieved target.'
+                            });
+                        };
+                    }
                     
                     let countInput = '';
                     if (catType === 'count') {
                         countInput = `
                             <div style="margin-top: 8px; display: flex; align-items: center; gap: 10px;">
-                                <input type="number" name="count_${subId}" placeholder="Qty" data-left="${leftCount}" style="width: 75px; padding: 8px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 0.85rem; font-weight: 600;">
+                                <input type="number" name="count_${subId}" placeholder="Qty" data-left="${leftCount}" ${targetBlocked ? 'disabled' : ''} style="width: 75px; padding: 8px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 0.85rem; font-weight: 600;">
                                 <span style="background: rgba(25, 135, 84, 0.08); color: #198754; padding: 4px 8px; border-radius: 6px; font-size: 0.7rem; font-weight: 700; border: 1px solid rgba(25, 135, 84, 0.15);">
                                     <i class="fa-solid fa-boxes-stacked" style="margin-right: 4px;"></i>LEFT: ${parseInt(maxCount) === 0 ? '∞' : leftCount}
                                 </span>
@@ -1258,10 +1289,10 @@
                     }
 
                     div.innerHTML = `
-                        <input type="checkbox" name="selected_items" value="${subId}" style="width: 18px; height: 18px; margin-top: 3px;">
-                        <div style="flex: 1;">
+                        <input type="checkbox" name="selected_items" value="${subId}" ${targetBlocked ? 'disabled' : ''} style="width: 18px; height: 18px; margin-top: 3px; ${targetBlocked ? 'pointer-events: none;' : ''}">
+                        <div style="flex: 1; ${targetBlocked ? 'pointer-events: none;' : ''}">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
-                                <span style="font-size: 0.85rem; font-weight: 600;">${subName}</span>
+                                <span style="font-size: 0.85rem; font-weight: 600;">${subName}${targetBlocked ? ' <small style="color:#dc3545;">(Target Not Achieved)</small>' : ''}</span>
                                 <span style="font-size: 0.8rem; font-weight: 700; color: #198754;">₹${parseFloat(itemPrice).toFixed(2)}${gstText}</span>
                             </div>
                             ${countInput}

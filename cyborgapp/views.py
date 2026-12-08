@@ -348,34 +348,36 @@ def superadmin_dashboard(request):
         ).count()
         stats['active_incentives_count'] = Incentive.objects.filter(is_active=True).count()
 
-        # Mandatory target warnings: only for subcategories this FC is assigned to
-        from .models import SubCategory, RequirementAssignment
+        # Mandatory target warnings: only shown if FC is neither exempt nor has achieved any mandatory target
+        from .utils import has_fc_achieved_mandatory_target
         mandatory_warnings = []
-        assigned_mandatory_subs = SubCategory.objects.filter(
-            is_mandatory_target=True,
-            requirementitem__assignments__facilitation_center=user
-        ).distinct()
-        for sub in assigned_mandatory_subs:
-            leads_qs = Lead.objects.filter(
-                status__in=['confirmed', 'completed']
-            ).filter(
-                Q(marketing_user=user) | Q(marketing_user__assigned_mandalam=user)
-            ).filter(
-                items__subcategory=sub
-            ).exclude(
-                payment_mode='part',
-                installments__status='pending'
+        if not has_fc_achieved_mandatory_target(user):
+            from .models import SubCategory
+            assigned_mandatory_subs = SubCategory.objects.filter(
+                is_mandatory_target=True,
+                requirementitem__assignments__facilitation_center=user
             ).distinct()
-            achieved = leads_qs.count()
-            needed = sub.mandatory_target_count
-            if achieved < needed:
-                mandatory_warnings.append({
-                    'category': sub.category.name,
-                    'subcategory': sub.name,
-                    'achieved': achieved,
-                    'needed': needed,
-                    'remaining': needed - achieved,
-                })
+            for sub in assigned_mandatory_subs:
+                leads_qs = Lead.objects.filter(
+                    status__in=['confirmed', 'completed']
+                ).filter(
+                    Q(marketing_user=user) | Q(marketing_user__assigned_mandalam=user)
+                ).filter(
+                    items__subcategory=sub
+                ).exclude(
+                    payment_mode='part',
+                    installments__status='pending'
+                ).distinct()
+                achieved = leads_qs.count()
+                needed = sub.mandatory_target_count
+                if achieved < needed:
+                    mandatory_warnings.append({
+                        'category': sub.category.name,
+                        'subcategory': sub.name,
+                        'achieved': achieved,
+                        'needed': needed,
+                        'remaining': needed - achieved,
+                    })
         stats['mandatory_warnings'] = mandatory_warnings
         
     elif user.usertype == 'marketing':
@@ -980,7 +982,8 @@ def superadmin_user_edit(request, user_id):
             fc_ids = request.POST.getlist('assigned_facilitation_centers')
             user.assigned_facilitation_centers.set(fc_ids)
 
-        # Note: is_target_exempt is set during user creation and is read-only during editing.
+        if current_user.usertype == 'superadmin' and user.usertype == 'mandalam':
+            user.is_target_exempt = (request.POST.get('is_target_exempt') in ['on', 'true', '1'])
                 
         try:
             user.save()
@@ -1246,6 +1249,11 @@ def requirement_detail(request, req_id):
         settings_objs = CommissionSetting.objects.all()
         settings = {s.usertype: float(s.percentage) for s in settings_objs}
 
+        fc_target_achieved = True
+        if user.usertype == 'marketing' and user.assigned_mandalam:
+            from .utils import has_fc_achieved_mandatory_target
+            fc_target_achieved = has_fc_achieved_mandatory_target(user.assigned_mandalam)
+
         data = []
         for item in items_slice:
             my_commission = 0.0
@@ -1261,6 +1269,7 @@ def requirement_detail(request, req_id):
                 'id': item.id,
                 'subcategory_id': item.subcategory_id,
                 'subcategory_name': item.subcategory.name,
+                'is_mandatory_target': item.subcategory.is_mandatory_target,
                 'count': item.count,
                 'customer_amount': float(item.customer_amount),
                 'admin_markup': float(item.admin_markup),
@@ -1291,6 +1300,7 @@ def requirement_detail(request, req_id):
             'page': page,
             'per_page': per_page,
             'total_pages': (total + per_page - 1) // per_page,
+            'fc_target_achieved': fc_target_achieved,
         })
 
     items = requirement.items.all()
@@ -1659,6 +1669,11 @@ def requirement_list(request):
         settings_objs = CommissionSetting.objects.all()
         settings = {s.usertype: float(s.percentage) for s in settings_objs}
 
+        fc_target_achieved = True
+        if current_user.usertype == 'marketing' and current_user.assigned_mandalam:
+            from .utils import has_fc_achieved_mandatory_target
+            fc_target_achieved = has_fc_achieved_mandatory_target(current_user.assigned_mandalam)
+
         # Serialize data
         data = []
         for req in requirements_slice:
@@ -1677,6 +1692,7 @@ def requirement_list(request):
                     'id': item.id,
                     'subcategory_id': item.subcategory_id,
                     'subcategory_name': item.subcategory.name,
+                    'is_mandatory_target': item.subcategory.is_mandatory_target,
                     'count': item.count,
                     'customer_amount': float(item.customer_amount),
                     'admin_markup': float(item.admin_markup),
@@ -1714,7 +1730,8 @@ def requirement_list(request):
             'draw': draw,
             'recordsTotal': records_total,
             'recordsFiltered': records_filtered,
-            'data': data
+            'data': data,
+            'fc_target_achieved': fc_target_achieved,
         })
 
     categories = Category.objects.all()
@@ -3087,6 +3104,12 @@ def lead_create(request, req_id):
             
             # Check facilitation center limits
             if m_user.assigned_mandalam:
+                if not req_item.subcategory.is_mandatory_target:
+                    from .utils import has_fc_achieved_mandatory_target
+                    if not has_fc_achieved_mandatory_target(m_user.assigned_mandalam):
+                        messages.error(request, 'You cannot add lead on this as you have not achieved target.')
+                        return redirect(request.META.get('HTTP_REFERER', 'lead_list'))
+
                 asgn = RequirementAssignment.objects.filter(
                     requirement_item=req_item,
                     facilitation_center=m_user.assigned_mandalam
@@ -3443,10 +3466,13 @@ def lead_list(request):
     # Get approved requirements for marketers to add leads directly from leads section
     approved_requirements = []
     req_assigned_items_json = {}   # req.id -> list of item dicts (filtered by FC assignment)
+    fc_target_achieved = True
     if user.usertype == 'marketing':
         user_mandalam = user.assigned_mandalam
         from .models import RequirementAssignment
         if user_mandalam:
+            from .utils import has_fc_achieved_mandatory_target
+            fc_target_achieved = has_fc_achieved_mandatory_target(user_mandalam)
             req_ids = RequirementAssignment.objects.filter(
                 facilitation_center=user_mandalam
             ).values_list('requirement_item__requirement_id', flat=True).distinct()
@@ -3471,6 +3497,7 @@ def lead_list(request):
                         'count': a.assigned_count,
                         'price': float(a.requirement_item.total_amount),
                         'left': a.get_left_count,
+                        'is_mandatory': a.requirement_item.subcategory.is_mandatory_target,
                     }
                     for a in assignments
                 ]
@@ -3483,6 +3510,7 @@ def lead_list(request):
                         'count': item.count,
                         'price': float(item.total_amount),
                         'left': item.get_left_count,
+                        'is_mandatory': item.subcategory.is_mandatory_target,
                     }
                     for item in items
                 ]
@@ -3492,6 +3520,7 @@ def lead_list(request):
         'leads': leads,
         'approved_requirements': approved_requirements,
         'req_assigned_items_json': json.dumps(req_assigned_items_json),
+        'fc_target_achieved': fc_target_achieved,
         'facilitation_centers': get_facilitation_centers_for_user(user),
     })
 
@@ -3657,6 +3686,12 @@ def lead_edit(request, lead_id):
             
             # Check facilitation center limits
             if m_user.assigned_mandalam:
+                if not req_item.subcategory.is_mandatory_target:
+                    from .utils import has_fc_achieved_mandatory_target
+                    if not has_fc_achieved_mandatory_target(m_user.assigned_mandalam):
+                        messages.error(request, 'You cannot add lead on this as you have not achieved target.')
+                        return redirect(request.META.get('HTTP_REFERER', 'lead_list'))
+
                 asgn = RequirementAssignment.objects.filter(
                     requirement_item=req_item,
                     facilitation_center=m_user.assigned_mandalam

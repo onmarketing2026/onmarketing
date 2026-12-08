@@ -2541,6 +2541,33 @@ class FCTargetExemptionTest(TestCase):
         # Should remain False because dist_exempt@test.com is a district franchise user
         self.assertFalse(self.fc_user.is_target_exempt)
 
+    def test_superadmin_can_toggle_target_exemption_on_edit(self):
+        client = Client()
+        client.login(username='sa_exempt@test.com', password='password123')
+
+        # Enable exemption on edit
+        response = client.post(f'/superadmin/users/{self.fc_user.id}/edit/', {
+            'name': 'Updated FC Name',
+            'email': 'fc_exempt@test.com',
+            'usertype': 'mandalam',
+            'assigned_district': self.district.id,
+            'is_target_exempt': 'on'
+        })
+        self.assertEqual(response.status_code, 302)
+        self.fc_user.refresh_from_db()
+        self.assertTrue(self.fc_user.is_target_exempt)
+
+        # Disable exemption on edit (checkbox unchecked)
+        response = client.post(f'/superadmin/users/{self.fc_user.id}/edit/', {
+            'name': 'Updated FC Name',
+            'email': 'fc_exempt@test.com',
+            'usertype': 'mandalam',
+            'assigned_district': self.district.id
+        })
+        self.assertEqual(response.status_code, 302)
+        self.fc_user.refresh_from_db()
+        self.assertFalse(self.fc_user.is_target_exempt)
+
     def test_target_achievement_list_exempt_status(self):
         client = Client()
         client.login(username='sa_exempt@test.com', password='password123')
@@ -2554,6 +2581,179 @@ class FCTargetExemptionTest(TestCase):
         exempt_fc_item = next((item for item in fc_details if item['fc'].id == self.fc_user.id), None)
         self.assertIsNotNone(exempt_fc_item)
         self.assertEqual(exempt_fc_item['status'], 'Exempt')
+
+    def test_fc_dashboard_skips_mandatory_warnings_when_exempt(self):
+        customer = CustomUser.objects.create_user(
+            username='cust_exempt@test.com', email='cust_exempt@test.com', password='password123', usertype='customer'
+        )
+        req = CustomerRequirement.objects.create(
+            customer=customer, category=self.category, title='Target Req', description='Desc', status='approved'
+        )
+        req_item = RequirementItem.objects.create(
+            requirement=req, subcategory=self.mandatory_sub, count=50, customer_amount=100, admin_markup=50
+        )
+        RequirementAssignment.objects.create(
+            requirement_item=req_item, facilitation_center=self.fc_user, assigned_count=30, assigned_by=self.district
+        )
+
+        client = Client()
+        client.login(username='fc_exempt@test.com', password='password123')
+
+        # Non-exempt FC sees mandatory warning
+        response = client.get('/superadmin/dashboard/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context['stats']['mandatory_warnings']), 1)
+
+        # Exempt FC does not see mandatory warning
+        self.fc_user.is_target_exempt = True
+        self.fc_user.save()
+        response = client.get('/superadmin/dashboard/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['stats']['mandatory_warnings'], [])
+
+    def test_non_exempt_fc_blocked_from_adding_non_mandatory_leads(self):
+        customer = CustomUser.objects.create_user(
+            username='cust_block@test.com', email='cust_block@test.com', password='password123', usertype='customer'
+        )
+        marketer = CustomUser.objects.create_user(
+            username='df_block@test.com', email='df_block@test.com', password='password123', usertype='marketing',
+            assigned_district=self.district, assigned_mandalam=self.fc_user
+        )
+        normal_sub = SubCategory.objects.create(
+            category=self.category, name='Normal Sub', is_mandatory_target=False, created_by=self.superadmin
+        )
+        req_normal = CustomerRequirement.objects.create(
+            customer=customer, category=self.category, title='Normal Req', description='Desc', status='approved'
+        )
+        normal_item = RequirementItem.objects.create(
+            requirement=req_normal, subcategory=normal_sub, count=50, customer_amount=100, admin_markup=50
+        )
+        RequirementAssignment.objects.create(
+            requirement_item=normal_item, facilitation_center=self.fc_user, assigned_count=20, assigned_by=self.district
+        )
+
+        req_mandatory = CustomerRequirement.objects.create(
+            customer=customer, category=self.category, title='Mandatory Req', description='Desc', status='approved'
+        )
+        mandatory_item = RequirementItem.objects.create(
+            requirement=req_mandatory, subcategory=self.mandatory_sub, count=50, customer_amount=100, admin_markup=50
+        )
+        RequirementAssignment.objects.create(
+            requirement_item=mandatory_item, facilitation_center=self.fc_user, assigned_count=25, assigned_by=self.district
+        )
+
+        client = Client()
+        client.login(username='df_block@test.com', password='password123')
+
+        # 1. While FC is exempt, marketer can add a lead on the non-mandatory requirement
+        self.fc_user.is_target_exempt = True
+        self.fc_user.save()
+        response = client.post(f'/requirements/{req_normal.id}/lead/create/', {
+            'name': 'Lead One',
+            'phone': '9876543210',
+            'email': 'lead1@test.com',
+            'selected_items': [normal_sub.id],
+            f'count_{normal_sub.id}': '1',
+        }, follow=True)
+        self.assertEqual(Lead.objects.filter(requirement=req_normal).count(), 1)
+
+        # 2. Remove exemption from FC
+        self.fc_user.is_target_exempt = False
+        self.fc_user.save()
+
+        # Check JSON flags in requirement_list & requirement_detail
+        list_json = client.get('/requirements/?draw=1&start=0&length=10', HTTP_X_REQUESTED_WITH='XMLHttpRequest').json()
+        self.assertFalse(list_json['fc_target_achieved'])
+        detail_json = client.get(f'/requirements/{req_normal.id}/detail/?card_view=1&page=1&per_page=12').json()
+        self.assertFalse(detail_json['fc_target_achieved'])
+
+        # 3. Marketer is blocked from adding a new lead on the non-mandatory requirement
+        response = client.post(f'/requirements/{req_normal.id}/lead/create/', {
+            'name': 'Lead Two Blocked',
+            'phone': '9876543211',
+            'email': 'lead2@test.com',
+            'selected_items': [normal_sub.id],
+            f'count_{normal_sub.id}': '1',
+        }, follow=True)
+        self.assertEqual(Lead.objects.filter(requirement=req_normal).count(), 1)
+        msgs = [str(m) for m in response.context['messages']]
+        self.assertTrue(any('You cannot add lead on this as you have not achieved target.' in m for m in msgs))
+
+        # 4. Marketer CAN still add a lead on the mandatory-target requirement
+        response = client.post(f'/requirements/{req_mandatory.id}/lead/create/', {
+            'name': 'Lead Mandatory Allowed',
+            'phone': '9876543212',
+            'email': 'lead3@test.com',
+            'selected_items': [self.mandatory_sub.id],
+            f'count_{self.mandatory_sub.id}': '1',
+        }, follow=True)
+        self.assertEqual(Lead.objects.filter(requirement=req_mandatory).count(), 1)
+
+    def test_fc_dashboard_clears_all_warnings_when_one_mandatory_target_achieved(self):
+        customer = CustomUser.objects.create_user(
+            username='cust_multi@test.com', email='cust_multi@test.com', password='password123', usertype='customer'
+        )
+        marketer = CustomUser.objects.create_user(
+            username='df_multi@test.com', email='df_multi@test.com', password='password123', usertype='marketing',
+            assigned_district=self.district, assigned_mandalam=self.fc_user
+        )
+        sub_a = SubCategory.objects.create(
+            category=self.category, name='Mandatory Sub A', is_mandatory_target=True, mandatory_target_count=2, created_by=self.superadmin
+        )
+        sub_b = SubCategory.objects.create(
+            category=self.category, name='Mandatory Sub B', is_mandatory_target=True, mandatory_target_count=2, created_by=self.superadmin
+        )
+
+        req_a = CustomerRequirement.objects.create(
+            customer=customer, category=self.category, title='Req A', description='Desc', status='approved'
+        )
+        item_a = RequirementItem.objects.create(
+            requirement=req_a, subcategory=sub_a, count=10, customer_amount=100, admin_markup=50
+        )
+        RequirementAssignment.objects.create(
+            requirement_item=item_a, facilitation_center=self.fc_user, assigned_count=10, assigned_by=self.district
+        )
+
+        req_b = CustomerRequirement.objects.create(
+            customer=customer, category=self.category, title='Req B', description='Desc', status='approved'
+        )
+        item_b = RequirementItem.objects.create(
+            requirement=req_b, subcategory=sub_b, count=10, customer_amount=100, admin_markup=50
+        )
+        RequirementAssignment.objects.create(
+            requirement_item=item_b, facilitation_center=self.fc_user, assigned_count=10, assigned_by=self.district
+        )
+
+        # Add 1 confirmed lead for each while FC is exempt, then disable exemption
+        self.fc_user.is_target_exempt = True
+        self.fc_user.save()
+        for idx, (req, sub) in enumerate([(req_a, sub_a), (req_b, sub_b)], start=1):
+            lead = Lead.objects.create(
+                requirement=req, marketing_user=marketer, name=f'Lead {idx}', phone='9999999999', status='confirmed'
+            )
+            LeadItem.objects.create(lead=lead, subcategory=sub, count=1)
+
+        self.fc_user.is_target_exempt = False
+        self.fc_user.save()
+
+        client = Client()
+        client.login(username='fc_exempt@test.com', password='password123')
+
+        # Before either reaches target (both at 1/2), FC sees warnings for both
+        response = client.get('/superadmin/dashboard/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context['stats']['mandatory_warnings']), 2)
+
+        # Achieve target on sub_a (2/2), while sub_b remains at 1/2
+        lead2 = Lead.objects.create(
+            requirement=req_a, marketing_user=marketer, name='Lead A2', phone='9999999998', status='confirmed'
+        )
+        LeadItem.objects.create(lead=lead2, subcategory=sub_a, count=1)
+
+        # Now that one mandatory target is achieved, FC dashboard should show no warnings
+        response = client.get('/superadmin/dashboard/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['stats']['mandatory_warnings'], [])
 
 
 class ManagerPingDistrictTest(TestCase):

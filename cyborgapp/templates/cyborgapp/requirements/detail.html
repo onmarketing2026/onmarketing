@@ -282,6 +282,7 @@
     let currentPage  = 1;
     let currentSearch = '';
     let searchTimer  = null;
+    let fcTargetAchieved = true;
     const PER_PAGE   = 12;
 
     /* ---- Render ---- */
@@ -352,6 +353,7 @@
                     <button type="button" class="btn btn-success add-lead-btn"
                         data-id="${reqId}" data-title="${reqTitle}"
                         data-cat-type="${catType}"
+                        data-is-mandatory="${item.is_mandatory_target ? '1' : '0'}"
                         data-items="${itemsAttr}"
                         style="flex:1;font-weight:600;border-radius:6px;padding:8px;">
                         <i class="fa-solid fa-user-plus" style="margin-right:5px;"></i> Add Lead
@@ -443,6 +445,7 @@
             .then(json => {
                 grid.style.opacity = '1';
                 grid.style.pointerEvents = '';
+                fcTargetAchieved = (json.fc_target_achieved !== false);
                 renderItems(json.data, json.total, json.page, json.total_pages);
             })
             .catch(() => { grid.style.opacity = '1'; grid.style.pointerEvents = ''; });
@@ -476,6 +479,15 @@
     document.addEventListener('click', function(e) {
         const btn = e.target.closest('.add-lead-btn');
         if (!btn) return;
+
+        if (!fcTargetAchieved && btn.getAttribute('data-is-mandatory') !== '1') {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Target Not Achieved',
+                text: 'You cannot add lead on this as you have not achieved target.'
+            });
+            return;
+        }
 
         const rId      = btn.getAttribute('data-id');
         const rTitle   = btn.getAttribute('data-title');

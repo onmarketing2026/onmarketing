@@ -1049,14 +1049,18 @@
         const leadItemsSection = document.getElementById('lead-items-section');
         const leadItemsList = document.getElementById('lead-items-list');
         const leadRequirement = document.getElementById('leadRequirement');
+        const fcTargetAchieved = {% if fc_target_achieved is False %}false{% else %}true{% endif %};
+        let isAddLeadMode = false;
 
         function renderItems(catType, itemsRaw, selectedItems = {}) {
             leadItemsList.innerHTML = '';
             if (itemsRaw) {
                 itemsRaw.split('|').forEach(itemStr => {
-                    const [subId, subName, maxCount, itemPrice, leftCount] = itemStr.split(':');
+                    const [subId, subName, maxCount, itemPrice, leftCount, isMandatoryFlag] = itemStr.split(':');
                     const isSelected = selectedItems[subId] !== undefined;
                     const countValue = isSelected ? selectedItems[subId] : '';
+                    const isMandatory = isMandatoryFlag === '1';
+                    const targetBlocked = isAddLeadMode && !fcTargetAchieved && !isMandatory;
                     
                     const div = document.createElement('div');
                     div.style.marginBottom = '15px';
@@ -1097,23 +1101,32 @@
                         }
                     }
 
-                    const isDisabled = parseInt(leftCount) <= 0;
+                    const limitDisabled = parseInt(leftCount) <= 0;
+                    const isDisabled = limitDisabled || targetBlocked;
                     if (isDisabled) {
                         div.style.opacity = '0.6';
                         div.style.cursor = 'not-allowed';
                         div.onclick = function() {
-                            Swal.fire({
-                                icon: 'warning',
-                                title: 'Item Unavailable',
-                                text: 'You cannot check this because the remaining limit is 0.'
-                            });
+                            if (targetBlocked) {
+                                Swal.fire({
+                                    icon: 'warning',
+                                    title: 'Target Not Achieved',
+                                    text: 'You cannot add lead on this as you have not achieved target.'
+                                });
+                            } else {
+                                Swal.fire({
+                                    icon: 'warning',
+                                    title: 'Item Unavailable',
+                                    text: 'You cannot check this because the remaining limit is 0.'
+                                });
+                            }
                         };
                     }
                     div.innerHTML = `
                         <input type="checkbox" name="selected_items" value="${subId}" data-left="${leftCount}" ${isSelected ? 'checked' : ''} ${isDisabled ? 'disabled' : ''} class="item-input" style="width: 18px; height: 18px; margin-top: 3px; ${isDisabled ? 'pointer-events: none;' : ''}">
                         <div style="flex: 1; ${isDisabled ? 'pointer-events: none;' : ''}">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.85rem; font-weight: 600;">${subName}</span>
+                                <span style="font-size: 0.85rem; font-weight: 600;">${subName}${targetBlocked ? ' <small style="color:#dc3545;">(Target Not Achieved)</small>' : ''}</span>
                                 <span style="font-size: 0.8rem; font-weight: 700; color: #198754;">₹${itemPrice}</span>
                             </div>
                             ${countInput}
@@ -1130,6 +1143,7 @@
         const openAddLeadBtn = document.getElementById('openAddLeadModal');
         if (openAddLeadBtn) {
             openAddLeadBtn.onclick = function() {
+                isAddLeadMode = true;
                 leadForm.reset();
                 const leadModalTitleText = document.getElementById('leadModalTitleText');
                 if (leadModalTitleText) leadModalTitleText.textContent = "Add New Lead";
@@ -1162,8 +1176,15 @@
                 const assignedItems = reqAssignedItems[reqId] || [];
                 let itemsRaw = '';
                 if (assignedItems.length > 0) {
+                    if (isAddLeadMode && !fcTargetAchieved && assignedItems.every(i => !i.is_mandatory)) {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Target Not Achieved',
+                            text: 'You cannot add lead on this as you have not achieved target.'
+                        });
+                    }
                     itemsRaw = assignedItems.map(i =>
-                        `${i.id}:${i.name}:${i.count}:${i.price}:${i.left}`
+                        `${i.id}:${i.name}:${i.count}:${i.price}:${i.left}:${i.is_mandatory ? '1' : '0'}`
                     ).join('|');
                 }
                 renderItems(catType, itemsRaw || null);
@@ -1346,6 +1367,7 @@
             }
 
             document.getElementById('reqSelectGroup').style.display = 'none';
+            isAddLeadMode = false;
             leadRequirement.required = false;
 
             document.getElementById('leadName').value = this.getAttribute('data-name');

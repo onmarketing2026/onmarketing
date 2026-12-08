@@ -1468,13 +1468,14 @@
             }
 
             const isTargetExempt = this.getAttribute('data-is-target-exempt') === 'true';
+            const isSuperadmin = '{{ request.user.usertype }}' === 'superadmin';
             const targetExemptCb = document.getElementById('is_target_exempt');
             if (targetExemptCb) {
                 targetExemptCb.checked = isTargetExempt;
-                targetExemptCb.disabled = true;
+                targetExemptCb.disabled = !isSuperadmin;
             }
             const targetExemptNote = document.getElementById('is_target_exempt_edit_note');
-            if (targetExemptNote) targetExemptNote.style.display = 'inline';
+            if (targetExemptNote) targetExemptNote.style.display = isSuperadmin ? 'none' : 'inline';
 
             toggleHierarchy();
 
