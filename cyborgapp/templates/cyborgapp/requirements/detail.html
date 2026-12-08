@@ -61,9 +61,7 @@
             <span class="status-badge status-{{ requirement.status }}" style="background: rgba(255,255,255,0.2); color: white; border: 1px solid rgba(255,255,255,0.4); font-size: 1rem; padding: 8px 15px;">{{ requirement.status }}</span>
         </div>
         {% if requirement.description %}
-            <div style="margin-top: 20px; background: rgba(0,0,0,0.2); padding: 15px; border-radius: 8px; font-size: 0.95rem;">
-                {{ requirement.description }}
-            </div>
+            <div style="margin-top: 20px; background: rgba(0,0,0,0.2); padding: 15px; border-radius: 8px; font-size: 0.95rem; white-space: pre-wrap; word-break: break-word;">{{ requirement.description }}</div>
         {% endif %}
     </div>
 </div>
@@ -285,6 +283,16 @@
     let fcTargetAchieved = true;
     const PER_PAGE   = 12;
 
+    function escapeHtml(text) {
+        if (!text) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
     /* ---- Render ---- */
     function renderItems(data, total, page, totalPages) {
         const grid    = document.getElementById('itemsGrid');
@@ -309,7 +317,7 @@
                 : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#ccc;"><i class="fa-solid fa-image fa-3x"></i></div>`;
 
             const descHtml = item.description
-                ? `<div style="font-size:0.85rem;color:var(--text-muted);background:var(--role-bg-extra-light);padding:10px;border-radius:6px;border-left:3px solid var(--role-color);margin-bottom:15px;flex-grow:1;">${item.description}</div>`
+                ? `<div style="font-size:0.85rem;color:var(--text-muted);background:var(--role-bg-extra-light);padding:10px;border-radius:6px;border-left:3px solid var(--role-color);margin-bottom:15px;flex-grow:1;white-space:pre-wrap;word-break:break-word;">${escapeHtml(item.description)}</div>`
                 : `<div style="flex-grow:1;"></div>`;
 
             let priceSection = '';

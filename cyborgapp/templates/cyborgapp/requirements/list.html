@@ -498,6 +498,16 @@
         const staffFcSuffix = staffFcId ? `?fc_id=${staffFcId}` : '';
         let fcTargetAchieved = true;
 
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
         // Initialize DataTable with ServerSide processing
         $('#requirementsTable').DataTable({
             responsive: true,
@@ -599,8 +609,9 @@
                             let descSection = '';
                             if (item.description) {
                                 descSection = `
-                                    <div style="font-size: 0.7rem; color: var(--text-muted); background: var(--role-bg-extra-light); padding: 5px 8px; border-radius: 4px; border-left: 3px solid var(--role-color); word-break: break-word; white-space: normal;">
-                                        <i class="fa-solid fa-info-circle" style="margin-right: 3px;"></i>${item.description}
+                                    <div style="display: flex; align-items: flex-start; gap: 6px; font-size: 0.7rem; color: var(--text-muted); background: var(--role-bg-extra-light); padding: 5px 8px; border-radius: 4px; border-left: 3px solid var(--role-color);">
+                                        <i class="fa-solid fa-info-circle" style="margin-top: 2px; flex-shrink: 0;"></i>
+                                        <div style="white-space: pre-wrap; word-break: break-word; flex: 1;">${escapeHtml(item.description)}</div>
                                     </div>
                                 `;
                             }
