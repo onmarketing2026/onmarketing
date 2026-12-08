@@ -3062,6 +3062,277 @@ class DailyReportsTest(TestCase):
         self.assertIn('Saving daily reports is disabled when a date range is selected', save_res.json()['message'])
 
 
+class RequestedInstallmentEscalationTest(TestCase):
+    def setUp(self):
+        self.superadmin = CustomUser.objects.create_superuser(
+            username='sa_inst@test.com', email='sa_inst@test.com', password='password123', usertype='superadmin'
+        )
+        self.customer = CustomUser.objects.create_user(
+            username='cust_inst@test.com', email='cust_inst@test.com', password='password123', usertype='customer'
+        )
+        self.district = CustomUser.objects.create_user(
+            username='dist_inst@test.com', email='dist_inst@test.com', password='password123', usertype='district'
+        )
+        self.fc = CustomUser.objects.create_user(
+            username='fc_inst@test.com', email='fc_inst@test.com', password='password123', usertype='mandalam',
+            assigned_district=self.district
+        )
+        self.df = CustomUser.objects.create_user(
+            username='df_inst@test.com', email='df_inst@test.com', password='password123', usertype='marketing',
+            assigned_district=self.district, assigned_mandalam=self.fc
+        )
+        self.category = Category.objects.create(name='Inst Cat', cat_type='other', created_by=self.superadmin)
+        self.sub = SubCategory.objects.create(category=self.category, name='Inst Sub', created_by=self.superadmin)
+        self.req = CustomerRequirement.objects.create(
+            customer=self.customer, category=self.category, title='Inst Req', description='Desc', status='approved'
+        )
+        self.req_item = RequirementItem.objects.create(
+            requirement=self.req, subcategory=self.sub, customer_amount=100, admin_markup=50
+        )
+        RequirementAssignment.objects.create(
+            requirement_item=self.req_item, facilitation_center=self.fc, assigned_count=10, assigned_by=self.district
+        )
+
+    def test_df_requested_installment_passes_to_fc_then_district(self):
+        import json
+        lead = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Lead DF Inst', phone='9999999990',
+            status='pending', current_level='marketing'
+        )
+        LeadItem.objects.create(lead=lead, subcategory=self.sub, count=1)
+
+        client = Client()
+        client.login(username='df_inst@test.com', password='password123')
+
+        res = client.post(
+            f'/leads/{lead.id}/update/',
+            data=json.dumps({
+                'update_text': 'Customer wants part payment',
+                'status': 'pending',
+                'pass_lead': True,
+                'requested_installment': True,
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 200)
+        lead.refresh_from_db()
+        # Normal escalation: DF -> FC (mandalam)
+        self.assertEqual(lead.current_level, 'mandalam')
+        self.assertTrue(lead.requested_installment)
+        self.assertTrue(
+            lead.updates.filter(update_text__icontains='Requested for Installment').exists()
+        )
+
+        # FC sees requested_installment=True (pre-checked) and passes normally to District
+        client.login(username='fc_inst@test.com', password='password123')
+        fc_upd = client.get(f'/leads/{lead.id}/updates/get/').json()
+        self.assertTrue(fc_upd['requested_installment'])
+
+        res_fc = client.post(
+            f'/leads/{lead.id}/update/',
+            data=json.dumps({
+                'update_text': 'Passing to district for installment',
+                'status': 'pending',
+                'pass_lead': True,
+                'requested_installment': True,
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res_fc.status_code, 200)
+        lead.refresh_from_db()
+        self.assertEqual(lead.current_level, 'district')
+        self.assertTrue(lead.requested_installment)
+
+        # District sees requested_installment in updates JSON and datatable JSON
+        client.login(username='dist_inst@test.com', password='password123')
+        upd_json = client.get(f'/leads/{lead.id}/updates/get/').json()
+        self.assertTrue(upd_json['requested_installment'])
+        dt_json = client.get('/leads/?draw=1&start=0&length=10', HTTP_X_REQUESTED_WITH='XMLHttpRequest').json()
+        lead_row = next(r for r in dt_json['data'] if r['id'] == lead.id)
+        self.assertTrue(lead_row['requested_installment'])
+
+    def test_requested_installment_requires_pass_to_next_for_df_and_fc(self):
+        import json
+        # 1. Digital Franchise: requested_installment=True without pass_lead=True is rejected
+        lead_df = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Lead DF Val', phone='9999999981',
+            status='pending', current_level='marketing'
+        )
+        LeadItem.objects.create(lead=lead_df, subcategory=self.sub, count=1)
+
+        client = Client()
+        client.login(username='df_inst@test.com', password='password123')
+        res_df = client.post(
+            f'/leads/{lead_df.id}/update/',
+            data=json.dumps({
+                'update_text': 'Missing pass to FC',
+                'status': 'pending',
+                'pass_lead': False,
+                'requested_installment': True,
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res_df.status_code, 400)
+        self.assertIn('Pass to Facilitation Center', res_df.json()['message'])
+        lead_df.refresh_from_db()
+        self.assertEqual(lead_df.current_level, 'marketing')
+        self.assertFalse(lead_df.requested_installment)
+
+        # 2. Facilitation Center: requested_installment=True without pass_lead=True is rejected
+        lead_fc = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Lead FC Val', phone='9999999982',
+            status='pending', current_level='mandalam', requested_installment=True
+        )
+        LeadItem.objects.create(lead=lead_fc, subcategory=self.sub, count=1)
+
+        client.login(username='fc_inst@test.com', password='password123')
+        res_fc = client.post(
+            f'/leads/{lead_fc.id}/update/',
+            data=json.dumps({
+                'update_text': 'Missing pass to District',
+                'status': 'pending',
+                'pass_lead': False,
+                'requested_installment': True,
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res_fc.status_code, 400)
+        self.assertIn('Pass to District Franchise', res_fc.json()['message'])
+        lead_fc.refresh_from_db()
+        self.assertEqual(lead_fc.current_level, 'mandalam')
+
+    def test_district_cannot_use_requested_installment_and_cannot_combine_with_confirmed(self):
+        import json
+        lead = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Lead Val Inst', phone='9999999992',
+            status='pending', current_level='marketing'
+        )
+        LeadItem.objects.create(lead=lead, subcategory=self.sub, count=1)
+
+        client = Client()
+        client.login(username='df_inst@test.com', password='password123')
+        res = client.post(
+            f'/leads/{lead.id}/update/',
+            data=json.dumps({
+                'update_text': 'Invalid',
+                'status': 'confirmed',
+                'pass_lead': True,
+                'requested_installment': True,
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 400)
+
+        lead.current_level = 'district'
+        lead.save()
+        client.login(username='dist_inst@test.com', password='password123')
+        res2 = client.post(
+            f'/leads/{lead.id}/update/',
+            data=json.dumps({
+                'update_text': 'Should fail',
+                'status': 'pending',
+                'pass_lead': False,
+                'requested_installment': True,
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res2.status_code, 403)
+
+    def test_filter_part_payment_requested_pending_leads_and_count(self):
+        l_req1 = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Req Pending 1', phone='9999999901',
+            status='pending', current_level='district', requested_installment=True
+        )
+        l_req2 = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Req Pending 2', phone='9999999902',
+            status='pending', current_level='mandalam', requested_installment=True
+        )
+        l_normal = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Normal Pending', phone='9999999903',
+            status='pending', current_level='district', requested_installment=False
+        )
+        l_confirmed = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Confirmed Part', phone='9999999904',
+            status='confirmed', payment_mode='part', current_level='district', requested_installment=True
+        )
+        LeadInstallment.objects.create(lead=l_confirmed, installment_number=1, amount=Decimal('75.00'), status='pending')
+
+        client = Client()
+        client.login(username='dist_inst@test.com', password='password123')
+
+        # Initial page context includes total count of pending requested_installment leads (2)
+        page_res = client.get('/leads/')
+        self.assertEqual(page_res.status_code, 200)
+        self.assertEqual(page_res.context['installment_requested_count'], 2)
+
+        # Unfiltered datatable returns all 4 leads and installment_requested_count=2
+        all_json = client.get('/leads/?draw=1&start=0&length=10', HTTP_X_REQUESTED_WITH='XMLHttpRequest').json()
+        self.assertEqual(all_json['installment_requested_count'], 2)
+        self.assertEqual(all_json['recordsFiltered'], 4)
+
+        # Filtered datatable returns only the 2 pending requested_installment leads
+        filtered_json = client.get(
+            '/leads/?draw=1&start=0&length=10&installment_requested_filter=requested',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        ).json()
+        self.assertEqual(filtered_json['installment_requested_count'], 2)
+        self.assertEqual(filtered_json['recordsFiltered'], 2)
+        returned_ids = {r['id'] for r in filtered_json['data']}
+        self.assertEqual(returned_ids, {l_req1.id, l_req2.id})
+
+    def test_district_can_confirm_part_payment_requested_lead(self):
+        import json
+        from unittest.mock import patch, MagicMock
+        from django.utils import timezone
+        lead = Lead.objects.create(
+            requirement=self.req, marketing_user=self.df, name='Lead Confirm Inst', phone='9999999905',
+            email='confirm_inst@test.com', status='pending', current_level='district', requested_installment=True
+        )
+        LeadItem.objects.create(lead=lead, subcategory=self.sub, count=1)
+
+        client = Client()
+        client.login(username='dist_inst@test.com', password='password123')
+        today_str = timezone.localtime(timezone.now()).date().strftime('%Y-%m-%d')
+        next_str = (timezone.localtime(timezone.now()).date() + timezone.timedelta(days=7)).strftime('%Y-%m-%d')
+
+        mock_rzp = MagicMock()
+        mock_rzp.order.create.return_value = {'id': 'order_mock_123'}
+        payload = {
+            'update_text': 'Confirmed with part payment',
+            'status': 'confirmed',
+            'pass_lead': False,
+            'payment_mode': 'part',
+            'installments': [75, 75],
+            'installment_dates': [today_str, next_str],
+            'share_payment_link': False,
+        }
+        with patch('razorpay.Client', return_value=mock_rzp), patch('cyborgapp.invoice_utils.send_invoice_email'):
+            # Step 1: initiates part payment order
+            res1 = client.post(
+                f'/leads/{lead.id}/update/',
+                data=json.dumps(payload),
+                content_type='application/json'
+            )
+            self.assertEqual(res1.status_code, 200)
+            self.assertEqual(res1.json()['status'], 'payment_required')
+
+            # Step 2: verifies first installment payment and confirms lead
+            payload.update({
+                'razorpay_payment_id': 'pay_mock_123',
+                'razorpay_order_id': 'order_mock_123',
+                'razorpay_signature': 'sig_mock_123',
+            })
+            res2 = client.post(
+                f'/leads/{lead.id}/update/',
+                data=json.dumps(payload),
+                content_type='application/json'
+            )
+        self.assertEqual(res2.status_code, 200)
+        lead.refresh_from_db()
+        self.assertEqual(lead.status, 'confirmed')
+        self.assertEqual(lead.payment_mode, 'part')
+
+
 
 
 

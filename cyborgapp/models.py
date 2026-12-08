@@ -287,6 +287,7 @@ class Lead(models.Model):
         related_name='district_pinged_leads'
     )
     has_district_feedback = models.BooleanField(default=False)
+    requested_installment = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
 

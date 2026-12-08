@@ -3185,10 +3185,12 @@ def get_leads_datatable_response(request, leads, user, control_cond, is_confirme
     status_filter = request.GET.get('status_filter', 'all')
     level_filter = request.GET.get('level_filter', 'all')
     fc_filter = request.GET.get('fc_filter', 'all')
+    installment_requested_filter = request.GET.get('installment_requested_filter', 'all')
     from_date = request.GET.get('from_date', '').strip()
     to_date = request.GET.get('to_date', '').strip()
 
     records_total = leads.count()
+    installment_requested_count = leads.filter(status='pending', requested_installment=True).count()
 
     # Apply Action Filter
     if action_filter == 'pinged':
@@ -3203,6 +3205,10 @@ def get_leads_datatable_response(request, leads, user, control_cond, is_confirme
         leads = leads.filter(status='confirmed', payment_mode='part', installment_pending=True)
     elif status_filter and status_filter != 'all':
         leads = leads.filter(status=status_filter)
+
+    # Apply Part Payment Requested Filter
+    if installment_requested_filter == 'requested':
+        leads = leads.filter(status='pending', requested_installment=True)
 
     # Apply Level Filter
     if level_filter and level_filter != 'all':
@@ -3317,6 +3323,7 @@ def get_leads_datatable_response(request, leads, user, control_cond, is_confirme
             "controlled_by": controlled_by,
             "status": lead.status,
             "current_level": lead.current_level,
+            "requested_installment": lead.requested_installment,
             "payment_mode": lead.payment_mode,
             "installment_pending": inst_pending,
             "has_any_payment": lead.has_any_payment,
@@ -3355,6 +3362,7 @@ def get_leads_datatable_response(request, leads, user, control_cond, is_confirme
         'draw': draw,
         'recordsTotal': records_total,
         'recordsFiltered': records_filtered,
+        'installment_requested_count': installment_requested_count,
         'data': data
     })
 
@@ -3516,11 +3524,13 @@ def lead_list(request):
                 ]
 
     import json
+    installment_requested_count = leads.filter(status='pending', requested_installment=True).count()
     return render(request, 'cyborgapp/leads/list.html', {
         'leads': leads,
         'approved_requirements': approved_requirements,
         'req_assigned_items_json': json.dumps(req_assigned_items_json),
         'fc_target_achieved': fc_target_achieved,
+        'installment_requested_count': installment_requested_count,
         'facilitation_centers': get_facilitation_centers_for_user(user),
     })
 
@@ -3948,14 +3958,24 @@ def lead_add_update(request, lead_id):
         new_status = data.get('status')
         pass_lead = data.get('pass_lead')
 
+        if 'requested_installment' in data and bool(data.get('requested_installment')) and not lead.requested_installment and request.user.usertype not in ['marketing', 'mandalam']:
+            return JsonResponse({'status': 'error', 'message': 'Only Digital Franchise or Facilitation Center can request an installment.'}, status=403)
+
         if pass_lead and request.user.usertype == 'manager':
             return JsonResponse({'status': 'error', 'message': 'Managers are not allowed to escalate leads.'}, status=403)
 
-        # Escalation and Confirmed status are mutually exclusive
-        if pass_lead and new_status == 'confirmed':
+        # Escalation / Installment Request and Confirmed status are mutually exclusive
+        if (pass_lead or (bool(data.get('requested_installment', False)) and 'requested_installment' in data)) and new_status == 'confirmed':
             return JsonResponse({
                 'status': 'error',
-                'message': 'You cannot escalate to the next level and confirm the lead at the same time. Please choose one.'
+                'message': 'You cannot escalate or request installment and confirm the lead at the same time. Please choose one.'
+            }, status=400)
+
+        if request.user.usertype in ['marketing', 'mandalam'] and lead.status == 'pending' and bool(data.get('requested_installment', False)) and not pass_lead:
+            pass_label = 'Pass to Facilitation Center' if request.user.usertype == 'marketing' else 'Pass to District Franchise'
+            return JsonResponse({
+                'status': 'error',
+                'message': f'When Requested for Installment is checked, {pass_label} must also be checked.'
             }, status=400)
         
 
@@ -4276,6 +4296,16 @@ def lead_add_update(request, lead_id):
             lead.status = new_status
             lead.save()
             
+        if request.user.usertype in ['marketing', 'mandalam'] and lead.status == 'pending' and 'requested_installment' in data:
+            new_req_inst = bool(data.get('requested_installment', False))
+            if new_req_inst != lead.requested_installment:
+                lead.requested_installment = new_req_inst
+                if new_req_inst and not pass_lead:
+                    LeadUpdate.objects.create(
+                        lead=lead,
+                        update_text="SYSTEM: Requested for Installment"
+                    )
+
         if pass_lead and lead.status == 'pending':
             # Block passing if requirement is not approved
             if lead.requirement.status != 'approved':
@@ -4295,7 +4325,8 @@ def lead_add_update(request, lead_id):
                     lead.current_level = levels[current_idx + 1]
                     old_display = LEVEL_DISPLAY_MAP.get(old_level, old_level.upper())
                     new_display = LEVEL_DISPLAY_MAP.get(lead.current_level, lead.current_level.upper())
-                    LeadUpdate.objects.create(lead=lead, update_text=f"SYSTEM: Lead passed from {old_display} to {new_display}")
+                    inst_suffix = " (Requested for Installment)" if lead.requested_installment else ""
+                    LeadUpdate.objects.create(lead=lead, update_text=f"SYSTEM: Lead passed from {old_display} to {new_display}{inst_suffix}")
             except ValueError:
                 pass
                 
@@ -4305,6 +4336,8 @@ def lead_add_update(request, lead_id):
             notification_actions.append("added an update")
         if new_status == 'confirmed':
             notification_actions.append("confirmed the lead")
+        elif pass_lead and lead.requested_installment:
+            notification_actions.append("requested installment & escalated the lead")
         elif pass_lead:
             notification_actions.append("escalated the lead")
             
@@ -4399,6 +4432,7 @@ def lead_get_updates(request, lead_id):
         'updates': updates,
         'lead_status': lead.status,
         'current_level': lead.current_level,
+        'requested_installment': lead.requested_installment,
         'can_update': can_update,
         'requirement_approved': requirement_approved,
         'is_assigned': is_assigned,

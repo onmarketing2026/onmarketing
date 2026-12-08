@@ -147,13 +147,19 @@
         <!-- Modular Filter Section for Pending Leads -->
         <div class="leads-filter-panel" style="padding: 18px 25px; border-bottom: 1px solid var(--border-color); background: rgba(0, 0, 0, 0.015);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
-                <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                     <span style="font-weight: 700; font-size: 0.9rem; color: var(--text-main); display: flex; align-items: center; gap: 6px;">
                         <i class="fa-solid fa-filter" style="color: var(--role-color, #6f42c1);"></i> Filter Leads
                     </span>
                     <span id="activeFilterBadge" style="display: none; background: var(--role-color, #6f42c1); color: #fff; border-radius: 12px; padding: 2px 10px; font-size: 0.72rem; font-weight: 700;">
                         0 Active
                     </span>
+                    <button type="button" id="btnFilterInstallmentRequested" data-active="false" style="display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 20px; border: 1px solid rgba(13, 110, 253, 0.35); background: rgba(13, 110, 253, 0.08); color: #0d6efd; font-size: 0.8rem; font-weight: 700; cursor: pointer; transition: all 0.2s ease;">
+                        <i class="fa-solid fa-credit-card"></i>
+                        <span>Part Payment Requested</span>
+                        <span id="installmentRequestedCountBadge" style="background: #0d6efd; color: #fff; border-radius: 12px; padding: 1px 8px; font-size: 0.72rem; font-weight: 800; line-height: 1.4;">{{ installment_requested_count|default:0 }}</span>
+                    </button>
+                    <input type="hidden" id="filterInstallmentRequested" class="lead-filter-input" value="all">
                 </div>
                 <button type="button" id="btnResetFilters" style="background: transparent; border: none; color: var(--text-muted); font-size: 0.8rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: color 0.2s;" onmouseover="this.style.color='#dc3545'" onmouseout="this.style.color='var(--text-muted)'">
                     <i class="fa-solid fa-rotate-left"></i> Reset Filters
@@ -358,6 +364,20 @@
                         </button>
                     </div>
                     {% endif %}
+                </div>
+
+                <div id="installmentRequestGroup" style="display: none; margin-bottom: 20px;">
+                    <div style="padding: 10px 14px; border: 1px solid rgba(13, 110, 253, 0.25); border-radius: 8px; background: rgba(13, 110, 253, 0.05); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                        <label for="requestedInstallment" style="display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer;">
+                            <input type="checkbox" id="requestedInstallment" style="width: 18px; height: 18px; cursor: pointer; accent-color: #0d6efd;">
+                            <span style="font-size: 0.85rem; font-weight: 700; color: #0d6efd;">Requested for Installment</span>
+                        </label>
+                        <small style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Mark if lead agrees to part payment / installment</small>
+                    </div>
+                </div>
+
+                <div id="installmentRequestedNotice" style="display: none; margin-bottom: 15px; padding: 10px 14px; background: rgba(13, 110, 253, 0.08); color: #0d6efd; border: 1px solid rgba(13, 110, 253, 0.25); border-radius: 8px; font-size: 0.82rem; font-weight: 700;">
+                    <i class="fa-solid fa-credit-card" style="margin-right: 6px;"></i> Customer requested for Installment (Part Payment).
                 </div>
                 
                 <!-- Payment Config Section (only for superadmin, district, manager) -->
@@ -771,6 +791,14 @@
                         </span>
                     </div>`;
                 }
+
+                if (row.requested_installment && data === 'pending') {
+                    badgeHtml += `<div style="margin-top: 4px;">
+                        <span class="status-badge" style="background: rgba(13, 110, 253, 0.12); color: #0d6efd; border: 1px solid rgba(13, 110, 253, 0.3); padding: 3px 8px; border-radius: 6px; font-weight: 800; font-size: 0.7rem; display: inline-flex; align-items: center; gap: 4px;" title="Customer requested for installment / part payment">
+                            <i class="fa-solid fa-credit-card"></i> Installment Requested
+                        </span>
+                    </div>`;
+                }
                 return badgeHtml;
             }
         });
@@ -839,8 +867,15 @@
                     d.status_filter = $('#filterStatusSelect').val() || 'all';
                     d.level_filter = $('#filterLevelSelect').val() || 'all';
                     d.fc_filter = $('#filterFCSelect').val() || 'all';
+                    d.installment_requested_filter = $('#filterInstallmentRequested').val() || 'all';
                     d.from_date = $('#export_from_date').val() || '';
                     d.to_date = $('#export_to_date').val() || '';
+                },
+                dataSrc: function(json) {
+                    if (typeof json.installment_requested_count !== 'undefined') {
+                        $('#installmentRequestedCountBadge').text(json.installment_requested_count);
+                    }
+                    return json.data;
                 }
             },
             columns: tableColumns,
@@ -903,6 +938,47 @@
             updateFilterBadge();
         });
 
+        function setInstallmentFilterStyle(isActive) {
+            const btn = $('#btnFilterInstallmentRequested');
+            const countBadge = $('#installmentRequestedCountBadge');
+            if (!btn.length) return;
+            btn.attr('data-active', isActive ? 'true' : 'false');
+            if (isActive) {
+                btn.css({
+                    'background': '#0d6efd',
+                    'color': '#ffffff',
+                    'border-color': '#0d6efd',
+                    'box-shadow': '0 2px 6px rgba(13, 110, 253, 0.3)'
+                });
+                countBadge.css({
+                    'background': 'rgba(255, 255, 255, 0.25)',
+                    'color': '#ffffff'
+                });
+            } else {
+                btn.css({
+                    'background': 'rgba(13, 110, 253, 0.08)',
+                    'color': '#0d6efd',
+                    'border-color': 'rgba(13, 110, 253, 0.35)',
+                    'box-shadow': 'none'
+                });
+                countBadge.css({
+                    'background': '#0d6efd',
+                    'color': '#ffffff'
+                });
+            }
+        }
+
+        $(document).on('click', '#btnFilterInstallmentRequested', function() {
+            const input = $('#filterInstallmentRequested');
+            const nextActive = input.val() !== 'requested';
+            input.val(nextActive ? 'requested' : 'all');
+            setInstallmentFilterStyle(nextActive);
+            if ($.fn.dataTable.isDataTable('#leadsTable')) {
+                $('#leadsTable').DataTable().ajax.reload();
+            }
+            updateFilterBadge();
+        });
+
         $(document).on('click', '#btnResetFilters', function() {
             $('.status-pill-btn').removeClass('active').css({
                 'background': 'transparent',
@@ -915,6 +991,7 @@
                 'box-shadow': '0 2px 6px rgba(25, 135, 84, 0.3)'
             });
             $('.lead-filter-input').val('all');
+            setInstallmentFilterStyle(false);
             $('#export_from_date').val('');
             $('#export_to_date').val('');
             if ($.fn.dataTable.isDataTable('#leadsTable')) {
@@ -1431,8 +1508,12 @@
         const passToNext = document.getElementById('passToNext');
         const passLevelGroup = document.getElementById('passLevelGroup');
         const nextLevelNameDisplay = document.getElementById('nextLevelName');
+        const installmentRequestGroup = document.getElementById('installmentRequestGroup');
+        const requestedInstallmentCb = document.getElementById('requestedInstallment');
+        const installmentRequestedNotice = document.getElementById('installmentRequestedNotice');
         const lockedLevelName = document.getElementById('lockedLevelName');
         let currentLeadId = null;
+        let defaultNextLevelName = '';
         let historyDataTable = null;
 
         window.generateInstallmentInputs = function() {
@@ -1714,6 +1795,9 @@
                     confirmedMsg.style.display = 'none';
                     paymentPendingMsg.style.display = 'none';
                     reqRejectedMsg.style.display = 'none';
+                    if (installmentRequestGroup) installmentRequestGroup.style.display = 'none';
+                    if (requestedInstallmentCb) requestedInstallmentCb.checked = false;
+                    if (installmentRequestedNotice) installmentRequestedNotice.style.display = 'none';
 
                     const pingSection = document.getElementById('pingDistrictSection');
                     const pingBtn = document.getElementById('pingDistrictModalBtn');
@@ -1822,6 +1906,11 @@
                         statusSelect.value = data.lead_status;
                         document.getElementById('newUpdateText').value = '';
                         passToNext.checked = false;
+                        if (requestedInstallmentCb) requestedInstallmentCb.checked = false;
+
+                        if (installmentRequestedNotice) {
+                            installmentRequestedNotice.style.display = (data.requested_installment && ['superadmin', 'district', 'manager'].includes(currentUserUsertype)) ? 'block' : 'none';
+                        }
 
                         // Setup dynamic payment config visibility
                         function togglePaymentConfigVisibility() {
@@ -1854,11 +1943,22 @@
                         const nextIdx = levels.indexOf(data.current_level) + 1;
                         if (currentUserUsertype === 'manager') {
                             passLevelGroup.style.display = 'none';
+                            defaultNextLevelName = '';
                         } else if (nextIdx < levels.length) {
                             passLevelGroup.style.display = 'block';
-                            nextLevelNameDisplay.textContent = formatLevelName(levels[nextIdx]);
+                            defaultNextLevelName = formatLevelName(levels[nextIdx]);
+                            nextLevelNameDisplay.textContent = defaultNextLevelName;
                         } else {
                             passLevelGroup.style.display = 'none';
+                            defaultNextLevelName = '';
+                        }
+
+                        if (installmentRequestGroup) {
+                            const canRequestInstallment = ['marketing', 'mandalam'].includes(currentUserUsertype) && ['marketing', 'mandalam'].includes(data.current_level);
+                            installmentRequestGroup.style.display = canRequestInstallment ? 'block' : 'none';
+                            if (requestedInstallmentCb) {
+                                requestedInstallmentCb.checked = canRequestInstallment ? Boolean(data.requested_installment) : false;
+                            }
                         }
                     }
                     historyModal.style.display = 'block';
@@ -1869,10 +1969,12 @@
             const text = document.getElementById('newUpdateText').value;
             const status = document.getElementById('updateLeadStatus').value;
             const pass = passToNext.checked;
+            const canUseReqInst = ['marketing', 'mandalam'].includes(currentUserUsertype);
+            const reqInstallment = (canUseReqInst && requestedInstallmentCb) ? requestedInstallmentCb.checked : false;
             const customDate = document.getElementById('updateDate').value;
             const customTime = document.getElementById('updateTime').value;
 
-            if (!text && status === 'pending' && !pass) {
+            if (!text && status === 'pending' && !pass && !reqInstallment) {
                 Swal.fire({
                     icon: 'warning',
                     title: 'Action Required',
@@ -1883,11 +1985,23 @@
             }
 
             // Escalation and Confirmed status are mutually exclusive
-            if (pass && status === 'confirmed') {
+            if ((pass || reqInstallment) && status === 'confirmed') {
                 Swal.fire({
                     icon: 'error',
                     title: 'Invalid Combination',
                     text: 'You cannot escalate to the next level and confirm the lead at the same time. Please choose one.',
+                    confirmButtonColor: 'var(--role-color)'
+                });
+                return;
+            }
+
+            // Requested for Installment requires passing to the next level
+            if (reqInstallment && !pass) {
+                const passTargetLabel = currentUserUsertype === 'marketing' ? 'Pass to FECILITATION CENTER' : 'Pass to DISTRICT FRANCHISE';
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Escalation Required',
+                    text: `When "Requested for Installment" is checked, "${passTargetLabel}" must also be checked.`,
                     confirmButtonColor: 'var(--role-color)'
                 });
                 return;
@@ -1904,6 +2018,9 @@
                 custom_date: customDate,
                 custom_time: customTime
             };
+            if (['marketing', 'mandalam'].includes(currentUserUsertype)) {
+                payload.requested_installment = reqInstallment;
+            }
 
             const sendUpdate = (payloadData) => {
                 fetch(`/leads/${currentLeadId}/update/`, {
