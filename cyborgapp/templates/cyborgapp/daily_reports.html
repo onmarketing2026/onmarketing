@@ -216,6 +216,25 @@
         font-size: 0.82rem;
         font-weight: 700;
     }
+
+    @media (max-width: 640px) {
+        .reports-card {
+            padding: 16px;
+        }
+        .filter-item {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            flex: 1 1 100% !important;
+        }
+        .filter-item .filter-control {
+            width: 100% !important;
+        }
+        .reports-district-pill-wrap {
+            margin-left: 0 !important;
+            width: 100%;
+        }
+    }
 </style>
 {% endblock %}
 
@@ -231,7 +250,7 @@
                 <span style="font-size: 0.85rem; color: var(--text-muted, #64748b);">Track and update daily performance for Facilitation Centers</span>
             </div>
             
-            <div style="display: flex; align-items: center; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                 <a href="{% url 'daily_reports_export' %}?from_date={{ from_date }}&to_date={{ to_date }}&district_id={{ active_district.id|default:'' }}" class="btn-action-outline">
                     <i class="fa-solid fa-file-excel"></i> Export CSV
                 </a>
@@ -275,7 +294,7 @@
             </div>
             {% endif %}
 
-            <div style="margin-left: auto;">
+            <div class="reports-district-pill-wrap" style="margin-left: auto;">
                 <span class="active-district-pill">
                     <i class="fa-solid fa-city"></i> District: {{ active_district.name|default:'Select District' }}
                 </span>

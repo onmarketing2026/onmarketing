@@ -54,7 +54,8 @@
 
     /* ── Mobile: stack wallet card + stats vertically ── */
     @media (max-width: 640px) {
-        .wallet-top-grid {
+        .wallet-top-grid,
+        .wallet-stats-grid {
             grid-template-columns: 1fr !important;
         }
         .wallet-card {
@@ -102,7 +103,7 @@
     <div style="display: flex; flex-direction: column; gap: 15px;">
         {% if request.user.usertype == 'superadmin' %}
             <!-- Quick Stats & Actions -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+            <div class="wallet-stats-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
                 <div class="stat-box">
                     <div class="stat-icon" style="background: rgba(25, 135, 84, 0.1); color: #198754;">
                         <i class="fa-solid fa-receipt"></i>
@@ -144,7 +145,7 @@
                 </div>
             </div>
         {% elif request.user.usertype != 'customer' %}
-            <div style="display: flex; gap: 15px;">
+            <div style="display: flex; gap: 15px; flex-wrap: wrap;">
                 <div class="stat-box">
                     <div class="stat-icon" style="background: rgba(25, 135, 84, 0.1); color: #198754;">
                         <i class="fa-solid fa-receipt"></i>
@@ -391,6 +392,7 @@
         <span class="close-modal" id="closeManageRequests" style="position: absolute; right: 25px; top: 20px; font-size: 24px; cursor: pointer;">&times;</span>
         <h2 style="margin-bottom: 25px;">{% if request.user.usertype == 'superadmin' %}Withdrawal Requests{% else %}My Withdrawal Requests{% endif %}</h2>
         
+        <div style="overflow-x: auto;">
         <table id="requestsTable" class="display" style="width:100%">
             <thead>
                 <tr>
@@ -408,6 +410,7 @@
                 <!-- Dynamically loaded via DataTable ServerSide AJAX -->
             </tbody>
         </table>
+        </div>
     </div>
 </div>
 

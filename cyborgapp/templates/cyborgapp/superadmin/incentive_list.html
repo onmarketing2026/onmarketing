@@ -236,6 +236,16 @@
         outline: none;
         border-color: var(--role-color);
     }
+
+    @media (max-width: 640px) {
+        .table-card {
+            padding: 16px;
+        }
+        .modal-content {
+            width: 94%;
+            padding: 20px;
+        }
+    }
 </style>
 {% endblock %}
 
@@ -473,6 +483,7 @@
 <script>
     $(document).ready(function() {
         $('#incentivesTable').DataTable({
+            responsive: true,
             order: [[0, 'desc']],
             pageLength: 25
         });

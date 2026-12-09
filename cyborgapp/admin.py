@@ -9,14 +9,14 @@ from .models import (
 
 @admin.register(CustomUser)
 class CustomUserAdmin(admin.ModelAdmin):
-    list_display = ('username', 'name', 'email', 'usertype', 'initial_withdrawal_percentage', 'is_active')
-    list_filter = ('usertype', 'is_active')
+    list_display = ('username', 'name', 'email', 'usertype', 'is_target_exempt', 'initial_withdrawal_percentage', 'is_active')
+    list_filter = ('usertype', 'is_target_exempt', 'is_active')
     search_fields = ('username', 'name', 'email')
     
     fieldsets = (
         (None, {'fields': ('username', 'password')}),
         ('Personal Info', {'fields': ('name', 'email', 'usertype', 'pass_word', 'initial_withdrawal_percentage')}),
-        ('Assignments', {'fields': ('assigned_district', 'assigned_mandalam', 'created_by', 'accessible_districts', 'assigned_facilitation_centers')}),
+        ('Assignments', {'fields': ('assigned_district', 'assigned_mandalam', 'created_by', 'accessible_districts', 'assigned_facilitation_centers', 'is_target_exempt')}),
         ('Bank Account Details', {'fields': ('bank_account_number', 'bank_ifsc', 'bank_account_holder', 'bank_phone')}),
         ('Permissions', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Important dates', {'fields': ('last_login', 'date_joined')}),
@@ -55,8 +55,8 @@ class LeadUpdateInline(admin.TabularInline):
 
 @admin.register(Lead)
 class LeadAdmin(admin.ModelAdmin):
-    list_display = ('name', 'requirement', 'status', 'current_level', 'invoice_sent', 'created_at')
-    list_filter = ('status', 'current_level', 'invoice_sent')
+    list_display = ('name', 'requirement', 'status', 'current_level', 'payment_mode', 'requested_installment', 'invoice_sent', 'created_at')
+    list_filter = ('status', 'current_level', 'payment_mode', 'requested_installment', 'is_manager_pinged', 'has_district_feedback', 'invoice_sent')
     search_fields = ('name', 'phone', 'requirement__title')
     inlines = [LeadItemInline, LeadUpdateInline]
 
@@ -87,13 +87,13 @@ class CommissionTransactionAdmin(admin.ModelAdmin):
 
 @admin.register(WithdrawalRequest)
 class WithdrawalRequestAdmin(admin.ModelAdmin):
-    list_display = ('user', 'amount', 'status', 'account_number', 'created_at')
-    list_filter = ('status',)
+    list_display = ('user', 'request_type', 'amount', 'status', 'account_number', 'created_at')
+    list_filter = ('request_type', 'status')
     search_fields = ('user__name', 'account_number', 'account_holder')
     readonly_fields = ('created_at', 'updated_at')
     
     fieldsets = (
-        ('Request Info', {'fields': ('user', 'amount', 'status', 'remarks')}),
+        ('Request Info', {'fields': ('user', 'request_type', 'amount', 'status', 'remarks')}),
         ('Bank Details (Used for this payout)', {
             'fields': ('account_number', 'ifsc_code', 'account_holder', 'phone_linked'),
             'description': 'These were the details provided by the user at the time of request.'
@@ -115,7 +115,7 @@ class RequirementAssignmentAdmin(admin.ModelAdmin):
 
 @admin.register(LeadInstallment)
 class LeadInstallmentAdmin(admin.ModelAdmin):
-    list_display = ('lead', 'installment_number', 'amount', 'status', 'invoice_sent', 'razorpay_payment_id', 'created_at')
+    list_display = ('lead', 'installment_number', 'amount', 'due_date', 'status', 'invoice_sent', 'razorpay_payment_id', 'created_at')
     list_filter = ('status', 'invoice_sent')
     search_fields = ('lead__name', 'razorpay_payment_id')
 

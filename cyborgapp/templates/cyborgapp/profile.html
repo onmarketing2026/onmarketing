@@ -93,13 +93,22 @@
         margin-top: 5px;
         display: block;
     }
+    @media (max-width: 576px) {
+        .profile-container {
+            padding: 0 !important;
+            gap: 20px !important;
+        }
+        .form-card {
+            padding: 22px;
+        }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="profile-container" style="max-width: 1000px; display: flex; flex-wrap: wrap; gap: 30px; justify-content: center; margin: 0 auto; padding: 20px;">
     <!-- Profile Info Card -->
-    <div class="form-card" style="flex: 1; min-width: 350px; max-width: 500px;">
+    <div class="form-card" style="flex: 1 1 320px; min-width: 0; max-width: 500px; width: 100%;">
         <div class="profile-header">
             <div class="profile-avatar-large">
                 <i class="fa-solid fa-user-gear"></i>
@@ -147,7 +156,7 @@
 
     {% if request.user.usertype != 'customer' and request.user.usertype != 'superadmin' %}
     <!-- Bank Details Card -->
-    <div class="form-card" style="flex: 1; min-width: 350px; max-width: 500px;">
+    <div class="form-card" style="flex: 1 1 320px; min-width: 0; max-width: 500px; width: 100%;">
         <div class="profile-header">
             <div class="profile-avatar-large" style="background: #198754; box-shadow: 0 10px 20px rgba(25, 135, 84, 0.2);">
                 <i class="fa-solid fa-building-columns"></i>

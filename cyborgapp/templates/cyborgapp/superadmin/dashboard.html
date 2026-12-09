@@ -93,6 +93,19 @@
         color: var(--text-muted);
         line-height: 1.6;
     }
+
+    @media (max-width: 576px) {
+        .stats-grid {
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+        .stat-card {
+            padding: 18px;
+        }
+        .stat-info h3 {
+            font-size: 1.4rem;
+        }
+    }
 </style>
 {% endblock %}
 
@@ -136,7 +149,7 @@
             <div style="flex-shrink: 0; text-align: center;">
                 <!-- Progress bar -->
                 <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;">Progress</div>
-                <div style="background: rgba(0,0,0,0.06); border-radius: 20px; height: 10px; width: 180px; overflow: hidden;">
+                <div style="background: rgba(0,0,0,0.06); border-radius: 20px; height: 10px; width: 180px; max-width: 100%; overflow: hidden;">
                     <div style="
                         height: 100%;
                         border-radius: 20px;
@@ -281,7 +294,7 @@
         <div id="pickerArea" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 22px;">
 
             <!-- DAY picker (hidden by default) -->
-            <div id="picker-day" style="display:none; align-items:center; gap:8px;">
+            <div id="picker-day" style="display:none; align-items:center; gap:8px; flex-wrap: wrap;">
                 <label style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Date</label>
                 <input type="date" id="inp-date"
                     style="padding:6px 12px; border-radius:8px; border:1.5px solid var(--border-color); font-family:'Outfit',sans-serif; font-size:0.85rem; outline:none; color:var(--text-main); background:var(--card-bg);">
@@ -290,7 +303,7 @@
             </div>
 
             <!-- MONTH picker (shown by default) -->
-            <div id="picker-month" style="display:flex; align-items:center; gap:8px;">
+            <div id="picker-month" style="display:flex; align-items:center; gap:8px; flex-wrap: wrap;">
                 <label style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Month</label>
                 <select id="inp-month"
                     style="padding:6px 12px; border-radius:8px; border:1.5px solid var(--border-color); font-family:'Outfit',sans-serif; font-size:0.85rem; outline:none; color:var(--text-main); background:var(--card-bg);">
@@ -309,7 +322,7 @@
             </div>
 
             <!-- YEAR picker (hidden by default) -->
-            <div id="picker-year" style="display:none; align-items:center; gap:8px;">
+            <div id="picker-year" style="display:none; align-items:center; gap:8px; flex-wrap: wrap;">
                 <label style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Year</label>
                 <input type="number" id="inp-year" min="2020" max="2099"
                     style="width:100px; padding:6px 10px; border-radius:8px; border:1.5px solid var(--border-color); font-family:'Outfit',sans-serif; font-size:0.85rem; outline:none; color:var(--text-main); background:var(--card-bg);">

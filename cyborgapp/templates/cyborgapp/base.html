@@ -238,6 +238,9 @@
             display: flex;
             flex-direction: column;
             min-height: 100vh;
+            min-width: 0;
+            max-width: 100%;
+            overflow-x: hidden;
             transition: all 0.3s ease;
         }
 
@@ -394,6 +397,25 @@
             }
             .top-wallet-link span {
                 font-size: 0.8rem !important;
+            }
+            .notification-wrapper {
+                margin-right: 4px !important;
+            }
+            #notificationDropdown {
+                position: fixed !important;
+                left: 12px !important;
+                right: 12px !important;
+                top: 76px !important;
+                width: auto !important;
+                max-width: none !important;
+            }
+            .card {
+                padding: 18px;
+                margin-bottom: 20px;
+            }
+            .modal-content {
+                width: 94% !important;
+                padding: 20px !important;
             }
         }
 
@@ -830,7 +852,7 @@
         <!-- Main Content -->
         <main class="content">
             {% if request.user.usertype == 'staff' and monitored_fc %}
-            <div style="background: linear-gradient(135deg, var(--primary-gold) 0%, #b8912d 100%); color: white; padding: 12px 25px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 0.95rem; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-radius: 12px; margin-bottom: 25px;">
+            <div style="background: linear-gradient(135deg, var(--primary-gold) 0%, #b8912d 100%); color: white; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-weight: 600; font-size: 0.95rem; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-radius: 12px; margin-bottom: 25px;">
                 <span><i class="fa-solid fa-eye" style="margin-right: 8px;"></i> Monitoring: <strong>{{ monitored_fc.name }}</strong> &mdash; <small style="opacity:0.85;">{{ monitored_fc.email }}</small></span>
                 <a href="{{ request.path }}?clear_fc=1" style="color: white; font-weight: bold; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.18); padding: 6px 14px; border-radius: 8px; text-decoration: none;"><i class="fa-solid fa-list"></i> All Fecilitation Centers</a>
             </div>
