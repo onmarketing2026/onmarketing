@@ -214,7 +214,7 @@
             <!-- Skeleton loaders -->
             {% for i in "123456789012" %}
             <div class="card-skeleton" style="border-radius: 12px; overflow: hidden; border: 1px solid var(--border-color); background: var(--card-bg);">
-                <div style="height: 200px; background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite;"></div>
+                <div style="width: 100%; aspect-ratio: 16 / 9; background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite;"></div>
                 <div style="padding: 15px;">
                     <div style="height: 18px; background: #f0f0f0; border-radius: 4px; margin-bottom: 10px; width: 70%; animation: shimmer 1.5s infinite;"></div>
                     <div style="height: 14px; background: #f0f0f0; border-radius: 4px; width: 50%; animation: shimmer 1.5s infinite;"></div>
@@ -273,7 +273,7 @@
 
                 grid.innerHTML = data.map(req => `
                     <div class="card h-100 shadow-sm" style="border-radius:12px;overflow:hidden;border:1px solid var(--border-color);display:flex;flex-direction:column;">
-                        <a href="/requirements/${req.id}/detail/${staffFcSuffix}" style="display:block;height:200px;background:#f8f9fa;position:relative;text-decoration:none;">
+                        <a href="/requirements/${req.id}/detail/${staffFcSuffix}" style="display:block;width:100%;aspect-ratio:16 / 9;overflow:hidden;background:#f8f9fa;position:relative;text-decoration:none;">
                             ${req.image_url
                                 ? `<img src="${req.image_url}" style="width:100%;height:100%;object-fit:cover;" alt="Image">`
                                 : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#ccc;"><i class="fa-solid fa-image fa-3x"></i></div>`

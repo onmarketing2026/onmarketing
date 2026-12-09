@@ -83,7 +83,7 @@
     <!-- Skeleton loaders while loading -->
     {% for i in "123456" %}
     <div style="border-radius: 12px; overflow: hidden; border: 1px solid var(--border-color); background: var(--card-bg);">
-        <div style="height: 220px; background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite;"></div>
+        <div style="width: 100%; aspect-ratio: 16 / 9; background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite;"></div>
         <div style="padding: 20px;">
             <div style="height: 18px; background: #f0f0f0; border-radius: 4px; margin-bottom: 10px; width: 60%; animation: shimmer 1.5s infinite;"></div>
             <div style="height: 14px; background: #f0f0f0; border-radius: 4px; width: 80%; animation: shimmer 1.5s infinite;"></div>
@@ -412,7 +412,7 @@
 
             return `
                 <div class="card h-100 shadow-sm" style="border-radius:12px;overflow:hidden;border:1px solid var(--border-color);transition:transform 0.3s,box-shadow 0.3s;">
-                    <div style="height:220px;background:#f8f9fa;">${imgHtml}</div>
+                    <div style="width:100%;aspect-ratio:16 / 9;overflow:hidden;background:#f8f9fa;">${imgHtml}</div>
                     <div class="card-body" style="padding:20px;display:flex;flex-direction:column;">
                         <h5 style="font-weight:700;color:var(--text-main);margin-bottom:10px;">${item.subcategory_name}</h5>
                         ${priceSection}
