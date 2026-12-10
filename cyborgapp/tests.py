@@ -28,7 +28,7 @@ class RequirementAssignmentTest(TestCase):
         )
         self.mandalam = CustomUser.objects.create_user(
             username='mand_user', email='mand@test.com', password='password123', usertype='mandalam',
-            assigned_district=self.district
+            assigned_district=self.district, is_target_exempt=True
         )
         self.marketing = CustomUser.objects.create_user(
             username='mark_user', email='mark@test.com', password='password123', usertype='marketing',
@@ -2754,6 +2754,61 @@ class FCTargetExemptionTest(TestCase):
         response = client.get('/superadmin/dashboard/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['stats']['mandatory_warnings'], [])
+
+    def test_assign_mandalams_option1_mixed_exempt_and_non_exempt_without_mandatory_subcategories(self):
+        customer = CustomUser.objects.create_user(
+            username='cust_opt1@test.com', email='cust_opt1@test.com', password='password123', usertype='customer'
+        )
+        exempt_fc = CustomUser.objects.create_user(
+            username='fc_exempt_opt1@test.com', email='fc_exempt_opt1@test.com', password='password123', usertype='mandalam',
+            assigned_district=self.district, is_target_exempt=True
+        )
+        normal_sub = SubCategory.objects.create(
+            category=self.category, name='Normal Opt1', is_mandatory_target=False, created_by=self.superadmin
+        )
+        req = CustomerRequirement.objects.create(
+            customer=customer, category=self.category, title='Req Opt1', description='Desc', status='approved'
+        )
+        item = RequirementItem.objects.create(
+            requirement=req, subcategory=normal_sub, count=50, customer_amount=100, admin_markup=50
+        )
+
+        # Remove all mandatory target subcategories from system
+        SubCategory.objects.filter(is_mandatory_target=True).delete()
+
+        client = Client()
+        client.login(username='dist_exempt@test.com', password='password123')
+
+        # 1. Mixed FCs (1 non-exempt self.fc_user + 1 exempt_fc)
+        get_res = client.get(f'/requirements/item/{item.id}/assign-mandalams/').json()
+        self.assertFalse(get_res['has_mandatory_target_in_system'])
+        self.assertTrue(get_res['show_mandatory_target_warning'])
+        fc_map = {m['id']: m for m in get_res['mandalams']}
+        self.assertFalse(fc_map[self.fc_user.id]['can_assign'])
+        self.assertTrue(fc_map[exempt_fc.id]['can_assign'])
+
+        # Assigning to exempt FC succeeds
+        ok_res = client.post(f'/requirements/item/{item.id}/assign-mandalams/', {
+            'mandalams': [exempt_fc.id],
+            f'count_{exempt_fc.id}': 10,
+        })
+        self.assertEqual(ok_res.status_code, 200)
+
+        # Assigning to non-exempt FC fails with 400
+        fail_res = client.post(f'/requirements/item/{item.id}/assign-mandalams/', {
+            'mandalams': [exempt_fc.id, self.fc_user.id],
+            f'count_{exempt_fc.id}': 10,
+            f'count_{self.fc_user.id}': 10,
+        })
+        self.assertEqual(fail_res.status_code, 400)
+        self.assertIn('no mandatory target subcategory', fail_res.json()['message'])
+
+        # 2. If all FCs under district are exempt, warning is hidden
+        self.fc_user.is_target_exempt = True
+        self.fc_user.save()
+        get_res_all_exempt = client.get(f'/requirements/item/{item.id}/assign-mandalams/').json()
+        self.assertFalse(get_res_all_exempt['show_mandatory_target_warning'])
+        self.assertTrue(all(m['can_assign'] for m in get_res_all_exempt['mandalams']))
 
 
 class ManagerPingDistrictTest(TestCase):

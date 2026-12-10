@@ -1354,10 +1354,16 @@ def assign_mandalams(request, item_id):
 
         # Check target achievement if it is NOT the mandatory target subcategory
         is_mandatory_item = item.subcategory.is_mandatory_target
+        has_mandatory_target_in_system = SubCategory.objects.filter(is_mandatory_target=True).exists()
         from .utils import has_fc_achieved_mandatory_target
         for m_id in checked_mandalam_ids:
             fc = CustomUser.objects.filter(id=m_id).first()
             if fc:
+                if not fc.is_target_exempt and not has_mandatory_target_in_system:
+                    return JsonResponse({
+                        'status': 'error',
+                        'message': f"Cannot assign requirement to {fc.name or fc.username} because no mandatory target subcategory is configured in the system. Please contact admin."
+                    }, status=400)
                 target_achieved = has_fc_achieved_mandatory_target(fc)
                 if not target_achieved:
                     if not is_mandatory_item:
@@ -1473,26 +1479,33 @@ def assign_mandalams(request, item_id):
     district_available = max(0, item_count - total_already_assigned) if item_count else None
 
     from .utils import has_fc_achieved_mandatory_target
+    has_mandatory_target_in_system = SubCategory.objects.filter(is_mandatory_target=True).exists()
+    has_blocked_non_exempt_fc = False
     mand_list = []
     for mand in mandalams:
-        target_achieved = has_fc_achieved_mandatory_target(mand)
-        
-        # Check if they can be assigned this specific subcategory requirement
-        can_assign = False
-        if target_achieved:
-            can_assign = True
+        if not mand.is_target_exempt and not has_mandatory_target_in_system:
+            target_achieved = False
+            can_assign = False
+            has_blocked_non_exempt_fc = True
         else:
-            if item.subcategory.is_mandatory_target:
-                # Check if they have active assignments in another mandatory subcategory
-                other_assigned_exists = RequirementAssignment.objects.filter(
-                    facilitation_center=mand,
-                    requirement_item__subcategory__is_mandatory_target=True,
-                    requirement_item__requirement__status='approved'
-                ).exclude(requirement_item__subcategory=item.subcategory).exists()
-                if not other_assigned_exists:
-                    can_assign = True
+            target_achieved = has_fc_achieved_mandatory_target(mand)
+            
+            # Check if they can be assigned this specific subcategory requirement
+            can_assign = False
+            if target_achieved:
+                can_assign = True
             else:
-                can_assign = False
+                if item.subcategory.is_mandatory_target:
+                    # Check if they have active assignments in another mandatory subcategory
+                    other_assigned_exists = RequirementAssignment.objects.filter(
+                        facilitation_center=mand,
+                        requirement_item__subcategory__is_mandatory_target=True,
+                        requirement_item__requirement__status='approved'
+                    ).exclude(requirement_item__subcategory=item.subcategory).exists()
+                    if not other_assigned_exists:
+                        can_assign = True
+                else:
+                    can_assign = False
 
         sold = get_sold_count_for_fc(mand, item)
         mand_list.append({
@@ -1501,6 +1514,7 @@ def assign_mandalams(request, item_id):
             'checked': mand.id in current_assignments,
             'assigned_count': current_assignments.get(mand.id, 0),
             'target_achieved': target_achieved,
+            'is_target_exempt': mand.is_target_exempt,
             'can_assign': can_assign,
             'sold': sold
         })
@@ -1512,7 +1526,8 @@ def assign_mandalams(request, item_id):
         'item_count': item_count,
         'district_available': district_available,
         'is_mandatory_item': item.subcategory.is_mandatory_target,
-        'has_mandatory_target_in_system': SubCategory.objects.filter(is_mandatory_target=True).exists(),
+        'has_mandatory_target_in_system': has_mandatory_target_in_system,
+        'show_mandatory_target_warning': has_blocked_non_exempt_fc,
         'mandalams': mand_list
     })
 

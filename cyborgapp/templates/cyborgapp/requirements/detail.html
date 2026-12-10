@@ -259,7 +259,7 @@
                     </tbody>
                 </table>
             <div id="mandatoryTargetWarning" style="display: none; background: rgba(220, 53, 69, 0.1); color: #dc3545; border: 1px solid rgba(220, 53, 69, 0.2); padding: 12px; border-radius: 8px; font-weight: 700; margin-bottom: 20px; text-align: center; font-size: 0.9rem;">
-                <i class="fa-solid fa-circle-exclamation" style="margin-right: 6px;"></i> Target subcategories are not assigned, contact admin.
+                <i class="fa-solid fa-circle-exclamation" style="margin-right: 6px;"></i> if you are not able assign any of fc , contact admin
             </div>
             <button type="submit" class="btn-submit" style="width: 100%; background: #0d6efd; color: #fff; border: none; padding: 12px; border-radius: 8px; font-weight: 700; cursor: pointer;">Save Assignments</button>
         </form>
@@ -650,7 +650,7 @@
                 // Toggle target warning message
                 const warningDiv = document.getElementById('mandatoryTargetWarning');
                 if (warningDiv) {
-                    if (data.has_mandatory_target_in_system === false) {
+                    if (data.show_mandatory_target_warning === true) {
                         warningDiv.style.display = 'block';
                     } else {
                         warningDiv.style.display = 'none';
@@ -663,7 +663,7 @@
                 }
                 
                 tbody.innerHTML = data.mandalams.map(m => {
-                    const canAssign = data.has_mandatory_target_in_system !== false && m.can_assign;
+                    const canAssign = m.can_assign;
                     return `
                         <tr>
                             <td style="text-align: center; vertical-align: middle;">
